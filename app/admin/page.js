@@ -26,6 +26,18 @@ export default function AdminPage(){
   const [password,setPassword]=useState('');
   const [events,setEvents]=useState([]);
   const [banners,setBanners]=useState([]);
+  const [holidayOpen,setHolidayOpen]=useState(false);
+  const [holiday,setHoliday]=useState({title:'',subtitle:'',start_date:'',end_date:''});
+  const [holidayBusy,setHolidayBusy]=useState(false);
+  const [holidayError,setHolidayError]=useState('');
+  function editHoliday(b){setHoliday(b?{...b,start_date:d(b.start_date),end_date:d(b.end_date)}:{title:'',subtitle:'',start_date:localDateKey(month),end_date:localDateKey(month)});setHolidayError('');setHolidayOpen(true)}
+  async function saveHoliday(method){
+    if(holidayBusy)return;
+    if(method==='DELETE'&&!window.confirm('Delete this special date? Games and practices will remain unchanged.'))return;
+    setHolidayBusy(true);setHolidayError('');
+    try{const r=await fetch('/api/banners',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(holiday)});const x=await r.json();if(!r.ok)throw Error(x.error||'Unable to save');await load();editHoliday(null);setHolidayError(method==='DELETE'?'Deleted.':'Saved.')}
+    catch(e){setHolidayError(e.message)}finally{setHolidayBusy(false)}
+  }
   const [message,setMessage]=useState('');
   const [month,setMonth]=useState(()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),1)});
   const [todayKey,setTodayKey]=useState(()=>localDateKey(new Date()));
@@ -272,7 +284,19 @@ export default function AdminPage(){
       <p className="muted">The team filter above also applies. Selection is retained when changing months or filters until you clear it or leave selection mode.</p>
     </section>:null}
     <div className="legend"><span><i className="dot varsity"/>Varsity</span><span><i className="dot jv"/>JV</span><span><i className="dot frosh"/>Frosh</span><span><i className="dot combo"/>JV/Frosh</span><span><i className="dot all"/>All Levels</span></div>
-    {monthBanners.map(b=><div className="breakBanner" key={String(b.id)}><b>{b.title}</b><span>{b.subtitle}</span></div>)}
+    <div className="actions"><button type="button" className="secondary" onClick={()=>editHoliday(null)}>Manage Holidays &amp; Special Dates</button></div>
+    {monthBanners.map(b=><button type="button" className="breakBanner" style={{width:'100%',textAlign:'left'}} key={String(b.id)} onClick={()=>editHoliday(b)}><b>{b.title}</b><span>{b.subtitle} · Edit</span></button>)}
+    {holidayOpen&&<div className="modal"><div className="modalbox adminModal" style={{maxHeight:'90vh',overflowY:'auto'}}>
+      <div className="modalhead"><h2>Holidays &amp; Special Dates</h2><button type="button" className="closebtn" disabled={holidayBusy} onClick={()=>setHolidayOpen(false)}>×</button></div>
+      <div className="field"><label>Choose existing special date</label><select disabled={holidayBusy} value={holiday.id||''} onChange={e=>editHoliday(banners.find(b=>String(b.id)===e.target.value))}><option value="">+ New special date</option>{banners.map(b=><option key={b.id} value={b.id}>{b.title} ({d(b.start_date)} – {d(b.end_date)})</option>)}</select></div>
+      <form className="grid2" onSubmit={e=>{e.preventDefault();saveHoliday(holiday.id?'PUT':'POST')}}>
+      <div className="field full"><label>Name</label><input required maxLength={200} value={holiday.title} onChange={e=>setHoliday({...holiday,title:e.target.value})}/></div>
+      <div className="field"><label>Start date</label><input required type="date" value={holiday.start_date} onChange={e=>setHoliday({...holiday,start_date:e.target.value})}/></div>
+      <div className="field"><label>End date (inclusive)</label><input required type="date" min={holiday.start_date} value={holiday.end_date} onChange={e=>setHoliday({...holiday,end_date:e.target.value})}/></div>
+      <div className="field full"><label>Notes (No School, No Practice, etc.)</label><textarea maxLength={1000} value={holiday.subtitle||''} onChange={e=>setHoliday({...holiday,subtitle:e.target.value})}/></div>
+      <div className="actions full"><button disabled={holidayBusy} type="submit">{holiday.id?'Save Changes':'Add Special Date'}</button>{holiday.id&&<button disabled={holidayBusy} type="button" className="danger" onClick={()=>saveHoliday('DELETE')}>Delete</button>}<button disabled={holidayBusy} type="button" className="secondary" onClick={()=>setHolidayOpen(false)}>Close</button></div>
+      </form>{holidayError&&<p role="status">{holidayError}</p>}<p className="muted">Special dates apply to all teams. They do not cancel or delete scheduled events.</p>
+    </div></div>}
     <div className="calendar adminCalendar">
       {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=><div className="dow" key={x}>{x}</div>)}
       {Array.from({length:first},(_,i)=><div className="day empty" key={`e${i}`}/>)}
