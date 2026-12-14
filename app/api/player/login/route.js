@@ -18,7 +18,8 @@ export async function POST(req) {
     });
     applyPlayerCookie(response, result.account.id);
     return response;
-  } catch {
+  } catch (error) {
+    console.error('player login failed', error?.code || '', error?.constraint || '', error?.message || error);
     return noStore({ error: 'Unable to log in' }, 500);
   }
 }
