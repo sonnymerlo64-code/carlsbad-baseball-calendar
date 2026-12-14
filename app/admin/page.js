@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { AbsencesPanel, CoachesPanel, RosterPanel } from './manage';
 
 const EMPTY = {date:'',time:'',arrival_time:'',team:'Varsity',opponent:'',home_away:'TBD',location:'',address:'',status:'Scheduled',event_name:'',event_type:'Game',bus_departure:'',uniform:'',notes:''};
 const LEVELS=['Varsity','JV','Frosh','JV/Frosh','All'];
@@ -24,6 +25,12 @@ function gameDisplayName(e){const name=e.opponent||e.event_name||'Game';return e
 export default function AdminPage(){
   const [loggedIn,setLoggedIn]=useState(false);
   const [password,setPassword]=useState('');
+  const [coachPin,setCoachPin]=useState('');
+  const [role,setRole]=useState('');
+  const [who,setWho]=useState('');
+  const [view,setView]=useState('calendar');
+  const [absenceCounts,setAbsenceCounts]=useState({});
+  const [authReady,setAuthReady]=useState(false);
   const [events,setEvents]=useState([]);
   const [banners,setBanners]=useState([]);
   const [holidayOpen,setHolidayOpen]=useState(false);
@@ -77,7 +84,7 @@ export default function AdminPage(){
     setBulkBusy(true);setBulkNotice('');
     try{
       const r=await fetch('/api/events/bulk-delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:selectedIds})});
-      const x=await r.json();if(r.status===401){setLoggedIn(false);exitSelection();return}
+      const x=await r.json();if(r.status===401){endSession();exitSelection();return}
       if(!r.ok)throw Error(x.error||'Unable to delete selected events');
       await load();setSelectedIds([]);setBulkNotice(`Deleted ${x.deleted} events.`);
     }catch(e){setBulkNotice(e.message)}finally{setBulkBusy(false)}
@@ -207,6 +214,34 @@ export default function AdminPage(){
 
 
   useEffect(function(){ load(); },[]);
+  useEffect(function(){
+    let cancel=false;
+    (async()=>{
+      try{
+        const r=await fetch('/api/session',{cache:'no-store'});
+        if(r.ok){
+          const x=await r.json();
+          if(!cancel){setLoggedIn(true);setRole(x.role||'');setWho(x.name||'');}
+        }
+      }catch(e){}
+      finally{if(!cancel)setAuthReady(true)}
+    })();
+    return()=>{cancel=true};
+  },[]);
+  useEffect(function(){
+    if(!loggedIn||view!=='calendar')return;
+    let cancel=false;
+    (async()=>{
+      try{
+        const r=await fetch('/api/absences/counts',{cache:'no-store'});
+        if(r.status===401){if(!cancel){setLoggedIn(false);setRole('');setWho('');}return}
+        if(!r.ok)return;
+        const x=await r.json();
+        if(!cancel)setAbsenceCounts(x.counts||{});
+      }catch(e){}
+    })();
+    return()=>{cancel=true};
+  },[loggedIn,view,events]);
 
   async function load(){
     try{
@@ -217,13 +252,28 @@ export default function AdminPage(){
       setBanners(Array.isArray(x.banners)?x.banners:[]);
     }catch(e){ setMessage(e.message || 'Unable to load schedule'); }
   }
+  function endSession(){setLoggedIn(false);setRole('');setWho('');setView('calendar');setAbsenceCounts({})}
   async function login(e){
     e.preventDefault(); setMessage('');
     try{
       const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
-      if(!r.ok){setMessage('Incorrect admin password');return;}
-      setLoggedIn(true); setPassword('');
+      const x=await r.json().catch(()=>({}));
+      if(!r.ok){setMessage(x.error||'Incorrect admin password');return;}
+      setLoggedIn(true); setPassword(''); setRole(x.role||'super'); setWho(x.name||'Head coach'); setView('calendar');
     }catch(e){setMessage('Unable to log in');}
+  }
+  async function loginPin(e){
+    e.preventDefault(); setMessage('');
+    try{
+      const r=await fetch('/api/coach/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:coachPin})});
+      const x=await r.json().catch(()=>({}));
+      if(!r.ok){setMessage(x.error||'Incorrect PIN');return;}
+      setLoggedIn(true); setCoachPin(''); setRole(x.role||'coach'); setWho(x.name||'Coach'); setView('calendar');
+    }catch(e){setMessage('Unable to log in');}
+  }
+  async function logout(){
+    await fetch('/api/logout',{method:'POST'});
+    endSession();
   }
   function add(date){
     setEditId(null); setForm({...EMPTY,date:date||''}); setOpen(true);
@@ -236,14 +286,14 @@ export default function AdminPage(){
   async function save(e){
     e.preventDefault(); setMessage('');
     const r=await fetch(editId?`/api/events/${editId}`:'/api/events',{method:editId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});
-    if(r.status===401){setLoggedIn(false);setOpen(false);setMessage('Please log in again');return;}
+    if(r.status===401){endSession();setOpen(false);setMessage('Please log in again');return;}
     if(!r.ok){setMessage('Unable to save event');return;}
     await load(); setOpen(false); setEditId(null); setForm(EMPTY);
   }
   async function remove(){
     if(!editId || !window.confirm('Delete this event?')) return;
     const r=await fetch(`/api/events/${editId}`,{method:'DELETE'});
-    if(r.status===401){setLoggedIn(false);setOpen(false);setMessage('Please log in again');return;}
+    if(r.status===401){endSession();setOpen(false);setMessage('Please log in again');return;}
     if(!r.ok){setMessage('Unable to delete event');return;}
     await load(); setOpen(false); setEditId(null); setForm(EMPTY);
   }
@@ -257,19 +307,36 @@ export default function AdminPage(){
   const selectedVisible=bulkEligible.filter(ev=>selectedIds.includes(Number(ev.id)));
   const monthBanners=banners.filter(b=>d(b.start_date).slice(0,7)<=prefix&&d(b.end_date).slice(0,7)>=prefix);
 
+  if(!authReady){
+    return <main className="wrap"><div className="card login"><h2>Coach Admin</h2><p className="muted">Checking your session…</p></div></main>;
+  }
   if(!loggedIn){
     return <main className="wrap"><div className="card login">
       <img src="/carlsbad-logo.png" className="adminlogo" alt="Carlsbad Baseball"/>
-      <h2>Coach Admin</h2><p className="muted">Enter the admin password to edit the schedule.</p>
+      <h2>Coach Admin</h2><p className="muted">Assistant coaches sign in with a PIN. The head coach signs in with the admin password.</p>
       {message?<div className="error">{message}</div>:null}
-      <form onSubmit={login}><div className="field"><label>Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/></div>
-      <div className="actions"><button type="submit">Log In</button><a className="btn secondary" href="/">View Calendar</a></div></form>
+      <form onSubmit={loginPin}><div className="field"><label htmlFor="coach-pin">Coach PIN</label><input id="coach-pin" inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={8} value={coachPin} onChange={e=>setCoachPin(e.target.value.replace(/\D/g,''))} required/></div>
+      <div className="actions"><button type="submit">Sign in with PIN</button></div></form>
+      <form onSubmit={login} className="headCoachLogin"><div className="field"><label htmlFor="admin-password">Head coach password</label><input id="admin-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></div>
+      <div className="actions"><button type="submit">Sign in as head coach</button><a className="btn secondary" href="/">View Calendar</a></div></form>
     </div></main>;
   }
 
   return <main className="wrap">
     {message?<div className="error">{message}</div>:null}
     <section className="scheduleHero"><div><div className="eyebrow">COACH ADMIN</div><h2>Carlsbad Baseball Schedule</h2><p>Click an event to edit it. Use + to add an event.</p></div></section>
+    <div className="adminTabs">
+      <button type="button" className={view==='calendar'?'':'secondary'} onClick={()=>setView('calendar')}>Calendar</button>
+      <button type="button" className={view==='absences'?'':'secondary'} onClick={()=>setView('absences')}>Absences</button>
+      <button type="button" className={view==='roster'?'':'secondary'} onClick={()=>setView('roster')}>Roster</button>
+      {role==='super'?<button type="button" className={view==='coaches'?'':'secondary'} onClick={()=>setView('coaches')}>Coach PINs</button>:null}
+      <button type="button" className="secondary" onClick={logout}>Log Out</button>
+    </div>
+    {who?<p className="adminWho">Signed in as <strong>{who}</strong>{role==='coach'?' · assistant coach':''}</p>:null}
+    {view==='absences'?<AbsencesPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
+    {view==='roster'?<RosterPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
+    {view==='coaches'&&role==='super'?<CoachesPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
+    {view==='calendar'?<>
     <div className="toolbar adminToolbar">
       <div className="navgroup"><button type="button" className="iconbtn" onClick={()=>setMonth(new Date(y,mo-1,1))}>‹</button><div className="monthnav">{month.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</div><button type="button" className="iconbtn" onClick={()=>setMonth(new Date(y,mo+1,1))}>›</button></div>
       <div className="filtergroup"><select value={filter} onChange={e=>setFilter(e.target.value)}>{['All','Varsity','JV','Frosh','JV/Frosh'].map(x=><option key={x} value={x}>{x}</option>)}</select></div>
@@ -307,7 +374,7 @@ export default function AdminPage(){
         const isToday=ds===todayKey; return <div data-date={ds} className={`day ${dayBreaks.length?'breakday ':''}${isToday?'today':''}`} key={ds}>
           <div className="adminDayHead"><span className="num">{day}</span><button type="button" className="dayAdd" onClick={()=>add(ds)}>+</button></div>
           {dayBreaks.map(b=><div className="miniBreak" key={String(b.id)}>{b.title}</div>)}
-          {dayEvents.map(ev=><button type="button" key={String(ev.id)} onClick={()=>selectMode?toggleSelected(ev.id):edit(ev)} className={`${selectMode&&selectedIds.includes(Number(ev.id))?'bulkChosen ':''}event team-${cls(ev.team)} type-${cls(ev.event_type)}`}>{selectMode?<span className="bulkCheck">{selectedIds.includes(Number(ev.id))?'☑':'☐'}</span>:null}<span className="eventteam">{ev.team}</span><span>{time12(ev.time)}</span><strong>{ev.event_type==='Game' ? gameDisplayName(ev) : (ev.event_name||ev.opponent||'Event')}</strong><em>{ev.event_type}</em></button>)}
+          {dayEvents.map(ev=><button type="button" key={String(ev.id)} onClick={()=>selectMode?toggleSelected(ev.id):edit(ev)} className={`${selectMode&&selectedIds.includes(Number(ev.id))?'bulkChosen ':''}event team-${cls(ev.team)} type-${cls(ev.event_type)}`}>{selectMode?<span className="bulkCheck">{selectedIds.includes(Number(ev.id))?'☑':'☐'}</span>:null}<span className="eventteam">{ev.team}</span><span>{time12(ev.time)}</span><strong>{ev.event_type==='Game' ? gameDisplayName(ev) : (ev.event_name||ev.opponent||'Event')}</strong><em>{ev.event_type}</em>{Number(absenceCounts[String(ev.id)])>0?<span className="outCount">{absenceCounts[String(ev.id)]} out</span>:null}</button>)}
         </div>;
       })}
     </div>
@@ -374,5 +441,6 @@ export default function AdminPage(){
         <div className="actions full"><button type="submit">{editId?'Save Changes':'Add Event'}</button>{editId?<button type="button" className="danger" onClick={remove}>Delete Event</button>:null}<button type="button" className="secondary" onClick={()=>setOpen(false)}>Cancel</button></div>
       </form>
     </div></div>:null}
+    </>:null}
   </main>;
 }

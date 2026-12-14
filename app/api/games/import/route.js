@@ -14,7 +14,7 @@ function parseTime(value){
 const text=v=>String(v??'').trim();
 const key=r=>[r.date,r.team.toLowerCase(),r.opponent.toLowerCase(),r.time].join('|');
 export async function POST(req){
- if(!isAdmin())return NextResponse.json({error:'Unauthorized'},{status:401});
+ if(!(await isAdmin()))return NextResponse.json({error:'Unauthorized'},{status:401});
  try{
   const {rows,commit=false}=await req.json();
   if(!Array.isArray(rows)||!rows.length||rows.length>500)return NextResponse.json({error:'Upload 1–500 game rows.'},{status:400});

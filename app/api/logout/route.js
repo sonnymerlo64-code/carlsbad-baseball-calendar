@@ -1,1 +1,9 @@
-import {NextResponse} from 'next/server';import {COOKIE} from '../../../lib/auth';export async function POST(){const r=NextResponse.json({ok:true});r.cookies.set(COOKIE,'',{path:'/',maxAge:0});return r}
+import { clearAdminCookie, noStore } from '../../../lib/auth';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST() {
+  const response = noStore({ ok: true });
+  clearAdminCookie(response);
+  return response;
+}

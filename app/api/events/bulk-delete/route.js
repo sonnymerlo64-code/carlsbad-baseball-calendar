@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {ensureDb,sql} from '../../../../lib/db';
 import {isAdmin} from '../../../../lib/auth';
 export async function POST(req){
- if(!isAdmin())return NextResponse.json({error:'Unauthorized'},{status:401});
+ if(!(await isAdmin()))return NextResponse.json({error:'Unauthorized'},{status:401});
  try{
   const {ids}=await req.json();
   if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(id=>!Number.isSafeInteger(id)||id<=0)||new Set(ids).size!==ids.length){

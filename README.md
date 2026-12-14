@@ -16,10 +16,17 @@ V23 only changed text wrapping, leaving grid rows to expand based on busy dates.
 
 Test March 2027 in Safari: the five calendar week rows should be equal height. Scroll within March 8, 16, 18, 24, 26, or 30 to see all events. Mobile retains its existing compact view.
 
-
 ## V25 — compact month height
 Reduces the fixed 124px week rows to viewport-aware rows capped at 104px, with internal day scrolling. Keeps the final week of March 2027 in view on common desktop heights. Each event remains clickable by scrolling inside a busy date. No database changes.
 
 
 ## V26 - Home screen icon
 Adds the approved purple and white calendar artwork as Apple touch icon, browser favicon and web app manifest icons. Existing header logo and database code are unchanged. Existing home screen shortcuts may need to be removed and re-added. No offline support is added.
+
+## V27 — player availability and coach PINs
+
+Players report practices and games they cannot attend at `/availability` with a personal PIN. Coaches review those reports in Coach Admin. Assistant coaches sign in with their own PIN. The head coach still signs in with the existing admin password (`ADMIN_PASSWORD`). That password is the only super-admin login and is the only way to add, reset, or remove coach PINs.
+
+No new environment variables. Keep `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET`, and `GOOGLE_PLACES_API_KEY` as they are. Do not change `SESSION_SECRET` after PINs are issued: it signs login sessions and the PIN lookup keys. New tables (`players`, `coaches`, `absences`, `pin_attempts`) are created automatically in the existing database on the first request. PINs are stored hashed. Absence reports are not included in the public calendar or `GET /api/events`.
+
+Coach and player sessions last 30 days, stay in an httpOnly cookie, and are restored when the page is reloaded.
