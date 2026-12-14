@@ -30,3 +30,11 @@ Players report practices and games they cannot attend at `/availability` with a 
 No new environment variables. Keep `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET`, and `GOOGLE_PLACES_API_KEY` as they are. Do not change `SESSION_SECRET` after PINs are issued: it signs login sessions and the PIN lookup keys. New tables (`players`, `coaches`, `absences`, `pin_attempts`) are created automatically in the existing database on the first request. PINs are stored hashed. Absence reports are not included in the public calendar or `GET /api/events`.
 
 Coach and player sessions last 30 days, stay in an httpOnly cookie, and are restored when the page is reloaded.
+
+## Player and coach sign-up
+
+Players create their own 4–6 digit PIN at `/availability/signup` with the team sign-up code. The head coach sets that code on the Roster tab in Coach Admin. Assistant coaches can see it there and share it. The account works immediately.
+
+Coaches request a PIN at `/admin/signup` with a separate coach sign-up code. Only the head coach can see or change that code, on the Coach PINs tab. New coach accounts stay pending until the head coach approves them there. PINs must be unique. A taken PIN returns "Choose a different PIN" and does not say who has it. The Roster tab marks players who share a name. No new environment variables. Sign-up codes are stored in `app_settings`, created automatically with the other tables.
+
+Assistant coaches are limited to the level on their coach account. Varsity coaches manage Varsity only. JV and Frosh start combined: both coaches manage JV, Frosh, and shared JV/Frosh players, absences, and events. The head coach can turn **JV & Frosh combined** off on the Coach PINs tab. After that, a JV coach manages JV plus shared JV/Frosh, and a Frosh coach manages Frosh plus shared JV/Frosh. Shared JV/Frosh events and players stay editable by both. A coach whose level is JV/Frosh keeps JV, Frosh, and JV/Frosh in either mode. Everyone can still view the full calendar. Only the head coach can edit All Levels events, change a coach's level, or flip the combined switch. The server enforces this, not just the screen.

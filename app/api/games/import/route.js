@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {ensureDb,sql} from '../../../../lib/db';
-import {isAdmin} from '../../../../lib/auth';
+import {getAdminSession} from '../../../../lib/auth';
+import {coversLevel} from '../../../../lib/security';
 const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(new Date(s+'T12:00:00Z').getTime())&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s;
 const levels=['Varsity','JV','Frosh','JV/Frosh','All'];
 const venues=['Home','Away','Neutral','TBD'];
@@ -14,7 +15,8 @@ function parseTime(value){
 const text=v=>String(v??'').trim();
 const key=r=>[r.date,r.team.toLowerCase(),r.opponent.toLowerCase(),r.time].join('|');
 export async function POST(req){
- if(!(await isAdmin()))return NextResponse.json({error:'Unauthorized'},{status:401});
+ const session=await getAdminSession();
+ if(!session)return NextResponse.json({error:'Unauthorized'},{status:401});
  try{
   const {rows,commit=false}=await req.json();
   if(!Array.isArray(rows)||!rows.length||rows.length>500)return NextResponse.json({error:'Upload 1–500 game rows.'},{status:400});
@@ -33,6 +35,7 @@ export async function POST(req){
    const errors=[],warnings=[];
    if(!validDate(date))errors.push('Invalid date (use YYYY-MM-DD)');
    if(!levels.includes(team))errors.push('Invalid team');
+   else if(!coversLevel(session,team))errors.push('That level is outside your team');
    if(!opponent)errors.push('Opponent required');
    if(!venues.includes(home_away))errors.push('Home/Away must be Home, Away, Neutral, or TBD');
    if(time===null||arrival_time===null||bus_departure===null)errors.push('Invalid time; use 3:30 PM or 15:30');

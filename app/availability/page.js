@@ -31,6 +31,47 @@ function eventTitle(event) {
   return event.event_type === 'Game' ? name : (event.event_name || event.opponent || event.event_type || 'Event');
 }
 
+function ChangePin() {
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      const response = await fetch('/api/player/pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin, confirm }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (response.status === 401) { window.location.reload(); return; }
+      if (!response.ok) throw new Error(body.error || 'Unable to change PIN');
+      setPin('');
+      setConfirm('');
+      setOpen(false);
+      setMessage('PIN updated.');
+    } catch (error) {
+      setMessage(error.message || 'Unable to change PIN');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="managePanel pinChange">
+    {message ? <p role="status">{message}</p> : null}
+    {open ? <form onSubmit={save}>
+      <div className="field"><label htmlFor="new-pin">New PIN (4–6 digits)</label><input id="new-pin" inputMode="numeric" autoComplete="new-password" pattern="[0-9]*" maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} required /></div>
+      <div className="field"><label htmlFor="new-pin-again">New PIN again</label><input id="new-pin-again" inputMode="numeric" autoComplete="new-password" pattern="[0-9]*" maxLength={6} value={confirm} onChange={e => setConfirm(e.target.value.replace(/\D/g, ''))} required /></div>
+      <div className="actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save PIN'}</button><button type="button" className="secondary" onClick={() => setOpen(false)}>Cancel</button></div>
+    </form> : <button type="button" className="secondary" onClick={() => { setOpen(true); setMessage(''); }}>Change my PIN</button>}
+  </section>;
+}
+
 export default function AvailabilityPage() {
   const [ready, setReady] = useState(false);
   const [player, setPlayer] = useState(null);
@@ -169,13 +210,14 @@ export default function AvailabilityPage() {
         <form onSubmit={login}>
           <div className="field">
             <label htmlFor="player-pin">Player PIN</label>
-            <input id="player-pin" className="pinInput" inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} required />
+            <input id="player-pin" className="pinInput" inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} required />
           </div>
           <div className="actions">
             <button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
             <a className="btn secondary" href="/">Calendar</a>
           </div>
         </form>
+        <p className="signupLink"><a href="/availability/signup">New player? Create your PIN</a></p>
       </div>
     </main>;
   }
@@ -189,6 +231,7 @@ export default function AvailabilityPage() {
       </div>
       <button type="button" className="secondary" onClick={logout}>Log out</button>
     </div>
+    <ChangePin />
     <section className="scheduleHero availHero">
       <div>
         <div className="eyebrow">YOUR SCHEDULE</div>
