@@ -32,7 +32,7 @@ test('sign-up codes, unique PINs, and pending coaches', { skip: !local }, async 
     assert.equal(player.player.team, 'JV');
     assert.equal(player.player.active, true);
     const samePin = await accounts.signupCoach({ name: 'ZZSIGN Coach', level: 'Varsity', pin: '919201', confirm: '919201', code: 'coach99' }, ip);
-    assert.equal(samePin.error, 'Choose a different PIN.');
+    assert.equal(samePin.error, 'That PIN is already used. Choose a different PIN.');
     const pending = await accounts.signupCoach({ name: 'ZZSIGN Coach', level: 'Varsity', pin: '919202', confirm: '919202', code: 'COACH99' }, ip);
     assert.equal(pending.coach.status, 'pending');
     assert.equal(pending.coach.active, false);
@@ -60,6 +60,23 @@ test('sign-up codes, unique PINs, and pending coaches', { skip: !local }, async 
   } finally {
     await cleanup();
   }
+});
+
+test('ensureDb restores a missing player pin_lookup column', { skip: !local }, async () => {
+  const { ensureDb, sql } = await import('../lib/db.js');
+  const accounts = await import('../lib/accounts.js');
+  await ensureDb();
+  const q = sql();
+  await q`ALTER TABLE players DROP COLUMN IF EXISTS pin_lookup`;
+  await q`DROP INDEX IF EXISTS players_pin_lookup_key`;
+  await ensureDb();
+  const cols = await q`SELECT column_name FROM information_schema.columns WHERE table_name = 'players' AND column_name = 'pin_lookup'`;
+  assert.equal(cols.length, 1);
+  await accounts.setSignupCodes({ teamCode: 'FIXCODE' });
+  const created = await accounts.signupPlayer({ name: 'ZZFIX Column', level: 'Varsity', pin: '919301', confirm: '919301', code: 'FIXCODE' }, 'zz-fix-ip');
+  assert.equal(created.error, undefined, created.error);
+  await q`DELETE FROM players WHERE name = 'ZZFIX Column'`;
+  await q`DELETE FROM pin_attempts WHERE ip = 'zz-fix-ip'`;
 });
 
 test('JV and Frosh coaches share both levels only while combined', { skip: !local }, async () => {
