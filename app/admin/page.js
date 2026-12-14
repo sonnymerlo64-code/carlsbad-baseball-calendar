@@ -315,10 +315,11 @@ export default function AdminPage(){
       <img src="/carlsbad-logo.png" className="adminlogo" alt="Carlsbad Baseball"/>
       <h2>Coach Admin</h2><p className="muted">Assistant coaches sign in with a PIN. The head coach signs in with the admin password.</p>
       {message?<div className="error">{message}</div>:null}
-      <form onSubmit={loginPin}><div className="field"><label htmlFor="coach-pin">Coach PIN</label><input id="coach-pin" inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={8} value={coachPin} onChange={e=>setCoachPin(e.target.value.replace(/\D/g,''))} required/></div>
+      <form onSubmit={loginPin}><div className="field"><label htmlFor="coach-pin">Coach PIN</label><input id="coach-pin" inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={6} value={coachPin} onChange={e=>setCoachPin(e.target.value.replace(/\D/g,''))} required/></div>
       <div className="actions"><button type="submit">Sign in with PIN</button></div></form>
       <form onSubmit={login} className="headCoachLogin"><div className="field"><label htmlFor="admin-password">Head coach password</label><input id="admin-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></div>
       <div className="actions"><button type="submit">Sign in as head coach</button><a className="btn secondary" href="/">View Calendar</a></div></form>
+      <p className="signupLink"><a href="/admin/signup">New coach? Request a PIN</a></p>
     </div></main>;
   }
 
@@ -334,7 +335,7 @@ export default function AdminPage(){
     </div>
     {who?<p className="adminWho">Signed in as <strong>{who}</strong>{role==='coach'?' · assistant coach':''}</p>:null}
     {view==='absences'?<AbsencesPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
-    {view==='roster'?<RosterPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
+    {view==='roster'?<RosterPanel superAdmin={role==='super'} onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
     {view==='coaches'&&role==='super'?<CoachesPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
     {view==='calendar'?<>
     <div className="toolbar adminToolbar">

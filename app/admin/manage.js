@@ -128,7 +128,7 @@ export function AbsencesPanel({ onUnauthorized }) {
   </section>;
 }
 
-export function RosterPanel({ onUnauthorized }) {
+export function RosterPanel({ onUnauthorized, superAdmin }) {
   const blank = { name: '', team: 'Varsity', jersey: '', pin: '' };
   const [players, setPlayers] = useState([]);
   const [form, setForm] = useState(blank);
@@ -139,6 +139,8 @@ export function RosterPanel({ onUnauthorized }) {
   const [reveal, setReveal] = useState(null);
   const [pinFor, setPinFor] = useState(null);
   const [pinValue, setPinValue] = useState('');
+  const [teamCode, setTeamCode] = useState('');
+  const [codeDraft, setCodeDraft] = useState('');
 
   async function load() {
     const response = await fetch('/api/roster', { cache: 'no-store' });
@@ -150,7 +152,38 @@ export function RosterPanel({ onUnauthorized }) {
 
   useEffect(() => {
     load().catch(error => setMessage(error.message));
+    fetch('/api/signup-codes', { cache: 'no-store' }).then(async response => {
+      if (response.status === 401) { onUnauthorized?.(); return; }
+      const body = await readJson(response);
+      if (response.ok) {
+        setTeamCode(body.teamCode || '');
+        setCodeDraft(body.teamCode || '');
+      }
+    }).catch(() => {});
   }, []);
+
+  async function saveTeamCode(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      const response = await fetch('/api/signup-codes', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamCode: codeDraft }),
+      });
+      const body = await readJson(response);
+      if (response.status === 401) { onUnauthorized?.(); return; }
+      if (!response.ok) throw new Error(body.error || 'Unable to save the team code');
+      setTeamCode(body.teamCode || '');
+      setCodeDraft(body.teamCode || '');
+      setMessage(body.teamCode ? 'Team sign-up code saved.' : 'Team sign-up is closed until you set a code.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function addPlayer(event) {
     event.preventDefault();
@@ -271,13 +304,24 @@ export function RosterPanel({ onUnauthorized }) {
   return <section className="managePanel">
     <h2>Roster and player PINs</h2>
     <p className="muted">Players sign in at <a href="/availability">Can't Make It</a> with their own PIN. They never see this roster or anyone else's reports.</p>
-    {message ? <div className={message.includes('added') && !message.includes('skipped') ? 'manageNote' : 'error'} role="status">{message}</div> : null}
+    <div className="importBox">
+      <div>
+        <strong>Team sign-up code</strong>
+        <p className="muted">Players enter this on Create your PIN. {teamCode ? 'Share it with the team.' : 'No code is set, so player sign-up is closed.'}</p>
+        {teamCode ? <p className="codeValue">{teamCode}</p> : null}
+      </div>
+      {superAdmin ? <form className="codeForm" onSubmit={saveTeamCode}>
+        <input value={codeDraft} onChange={e => setCodeDraft(e.target.value.toUpperCase())} maxLength={12} aria-label="Team sign-up code" autoCapitalize="characters" />
+        <button type="submit" disabled={busy}>Save code</button>
+      </form> : null}
+    </div>
+    {message ? <div className={(message.includes('saved') || message.includes('closed') || (message.includes('added') && !message.includes('skipped'))) ? 'manageNote' : 'error'} role="status">{message}</div> : null}
     {reveal ? <PinReveal title={reveal.title} rows={reveal.rows} onClose={() => setReveal(null)} /> : null}
     <form className="manageForm" onSubmit={addPlayer}>
       <div className="field"><label>Name</label><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required maxLength={80} /></div>
       <div className="field"><label>Team</label><select value={form.team} onChange={e => setForm({ ...form, team: e.target.value })}>{TEAMS.map(team => <option key={team}>{team}</option>)}</select></div>
       <div className="field"><label>Jersey (optional)</label><input value={form.jersey} onChange={e => setForm({ ...form, jersey: e.target.value })} maxLength={4} /></div>
-      <div className="field"><label>PIN (blank generates one)</label><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={8} value={form.pin} onChange={e => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })} /></div>
+      <div className="field"><label>PIN (blank generates one)</label><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={6} value={form.pin} onChange={e => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })} /></div>
       <div className="actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add player'}</button></div>
     </form>
     <div className="importBox">
@@ -304,11 +348,11 @@ export function RosterPanel({ onUnauthorized }) {
           <div className="manageHead">
             <div>
               <strong>{player.name}{player.jersey ? ` #${player.jersey}` : ''}</strong>
-              <span>{player.team}{player.active === false ? ' · inactive' : ''}</span>
+              <span>{player.team}{player.active === false ? ' · inactive' : ''}{player.duplicate_name ? ' · Same name as another player' : ''}</span>
             </div>
           </div>
           {pinFor === player.id ? <div className="pinReset">
-            <label className="field"><span>New PIN (blank generates one)</span><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={8} value={pinValue} onChange={e => setPinValue(e.target.value.replace(/\D/g, ''))} /></label>
+            <label className="field"><span>New PIN (blank generates one)</span><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={6} value={pinValue} onChange={e => setPinValue(e.target.value.replace(/\D/g, ''))} /></label>
             <div className="actions">
               <button type="button" disabled={busy} onClick={() => resetPin(player)}>Reset PIN</button>
               <button type="button" className="secondary" onClick={() => { setPinFor(null); setPinValue(''); }}>Cancel</button>
@@ -337,6 +381,9 @@ export function CoachesPanel({ onUnauthorized }) {
   const [editName, setEditName] = useState('');
   const [pinFor, setPinFor] = useState(null);
   const [pinValue, setPinValue] = useState('');
+  const [level, setLevel] = useState('Varsity');
+  const [coachCode, setCoachCode] = useState('');
+  const [codeDraft, setCodeDraft] = useState('');
 
   async function load() {
     const response = await fetch('/api/coaches', { cache: 'no-store' });
@@ -348,7 +395,54 @@ export function CoachesPanel({ onUnauthorized }) {
 
   useEffect(() => {
     load().catch(error => setMessage(error.message));
+    fetch('/api/signup-codes', { cache: 'no-store' }).then(async response => {
+      if (response.status === 401) { onUnauthorized?.(); return; }
+      const body = await readJson(response);
+      if (response.ok) {
+        setCoachCode(body.coachCode || '');
+        setCodeDraft(body.coachCode || '');
+      }
+    }).catch(() => {});
   }, []);
+
+  async function saveCoachCode(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      const response = await fetch('/api/signup-codes', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ coachCode: codeDraft }),
+      });
+      const body = await readJson(response);
+      if (response.status === 401) { onUnauthorized?.(); return; }
+      if (!response.ok) throw new Error(body.error || 'Unable to save the coach code');
+      setCoachCode(body.coachCode || '');
+      setCodeDraft(body.coachCode || '');
+      setMessage(body.coachCode ? 'Coach sign-up code saved. Only you can see it.' : 'Coach sign-up is closed until you set a code.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function approve(coach) {
+    setBusy(true);
+    setMessage('');
+    try {
+      const response = await fetch(`/api/coaches/${coach.id}/approve`, { method: 'POST' });
+      const body = await readJson(response);
+      if (response.status === 401) { onUnauthorized?.(); return; }
+      if (!response.ok) throw new Error(body.error || 'Unable to approve that coach');
+      await load();
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function addCoach(event) {
     event.preventDefault();
@@ -358,7 +452,7 @@ export function CoachesPanel({ onUnauthorized }) {
       const response = await fetch('/api/coaches', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, pin }),
+        body: JSON.stringify({ name, pin, level }),
       });
       const body = await readJson(response);
       if (response.status === 401) { onUnauthorized?.(); return; }
@@ -441,12 +535,24 @@ export function CoachesPanel({ onUnauthorized }) {
 
   return <section className="managePanel">
     <h2>Coach PINs</h2>
-    <p className="muted">Assistant coaches can edit the calendar, see absences, and manage player PINs. Only the head coach can add, reset, or remove coach PINs. Your admin password is still the head coach login and is not listed here.</p>
-    {message ? <div className="error" role="alert">{message}</div> : null}
+    <p className="muted">Assistant coaches can edit the calendar, see absences, and manage player PINs. Only the head coach can add, reset, remove, or approve coach PINs. Your admin password is still the head coach login and is not listed here.</p>
+    <div className="importBox">
+      <div>
+        <strong>Coach sign-up code</strong>
+        <p className="muted">Only you can see or change this. New coaches stay pending until you approve them. {coachCode ? '' : 'No code is set, so coach sign-up is closed.'}</p>
+        {coachCode ? <p className="codeValue">{coachCode}</p> : null}
+      </div>
+      <form className="codeForm" onSubmit={saveCoachCode}>
+        <input value={codeDraft} onChange={e => setCodeDraft(e.target.value.toUpperCase())} maxLength={12} aria-label="Coach sign-up code" autoCapitalize="characters" />
+        <button type="submit" disabled={busy}>Save code</button>
+      </form>
+    </div>
+    {message ? <div className={message.includes('saved') || message.includes('closed') ? 'manageNote' : 'error'} role="status">{message}</div> : null}
     {reveal ? <PinReveal title={reveal.title} rows={reveal.rows} onClose={() => setReveal(null)} /> : null}
     <form className="manageForm" onSubmit={addCoach}>
       <div className="field"><label>Coach name</label><input value={name} onChange={e => setName(e.target.value)} required maxLength={80} /></div>
-      <div className="field"><label>PIN (blank generates one)</label><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></div>
+      <div className="field"><label>Level</label><select value={level} onChange={e => setLevel(e.target.value)}>{TEAMS.map(team => <option key={team}>{team}</option>)}</select></div>
+      <div className="field"><label>PIN (blank generates one)</label><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></div>
       <div className="actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add coach PIN'}</button></div>
     </form>
     <div className="manageList">
@@ -461,15 +567,18 @@ export function CoachesPanel({ onUnauthorized }) {
           <div className="manageHead">
             <div>
               <strong>{coach.name}</strong>
-              <span>{coach.active === false ? 'Inactive' : 'Active assistant coach'}</span>
+              <span>{coach.team ? `${coach.team} · ` : ''}{coach.status === 'pending' ? 'Waiting for approval' : coach.active === false ? 'Inactive' : 'Active assistant coach'}</span>
             </div>
           </div>
           {pinFor === coach.id ? <div className="pinReset">
-            <label className="field"><span>New PIN (blank generates one)</span><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={8} value={pinValue} onChange={e => setPinValue(e.target.value.replace(/\D/g, ''))} /></label>
+            <label className="field"><span>New PIN (blank generates one)</span><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={6} value={pinValue} onChange={e => setPinValue(e.target.value.replace(/\D/g, ''))} /></label>
             <div className="actions">
               <button type="button" disabled={busy} onClick={() => resetPin(coach)}>Reset PIN</button>
               <button type="button" className="secondary" onClick={() => { setPinFor(null); setPinValue(''); }}>Cancel</button>
             </div>
+          </div> : coach.status === 'pending' ? <div className="actions">
+            <button type="button" disabled={busy} onClick={() => approve(coach)}>Approve</button>
+            <button type="button" className="danger" onClick={() => remove(coach)}>Remove</button>
           </div> : <div className="actions">
             <button type="button" className="secondary" onClick={() => { setEditing(coach.id); setEditName(coach.name); }}>Edit</button>
             <button type="button" className="secondary" onClick={() => { setPinFor(coach.id); setPinValue(''); }}>Reset PIN</button>
