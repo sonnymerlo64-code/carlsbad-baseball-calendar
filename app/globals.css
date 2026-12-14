@@ -355,4 +355,70 @@
    margin-top:1px!important;
  }
  .calendar > .day .event em {display:none!important}
+ .adminCalendar.calendar > .day .event span.outCount{display:inline-block!important}
+}
+
+.toolbar{flex-wrap:wrap}
+.adminTabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.adminTabs button{min-height:44px}
+.adminWho{margin:0 0 12px;color:#4b4453}
+.headCoachLogin{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.login input,.avail input,.avail textarea,.avail select,.managePanel input,.managePanel textarea,.managePanel select{font-size:16px}
+.pinInput{width:100%;font-size:28px;letter-spacing:.18em;text-align:center;padding:14px}
+.avail{max-width:560px;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.availLogin{margin:18px auto}
+.availLogin .adminlogo{width:64px;height:64px;object-fit:contain;background:#fff;border-radius:12px;padding:4px}
+.availBar{position:sticky;top:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.availBar strong,.availBar span{display:block}
+.availBar span{color:#667085;font-size:13px;margin-top:2px}
+.availBar button{min-height:44px}
+.availHero{padding:16px 18px}
+.availHero h2{font-size:24px}
+.availMonth{margin:18px 0 8px;font-size:16px}
+.availCard{display:flex;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}
+.availCard.isOut{border-color:#e7b6b2;background:#fff8f7}
+.availWhen{width:72px;flex:none}
+.availWhen strong,.availWhen span{display:block}
+.availWhen span{color:#667085;font-size:13px;margin-top:4px}
+.availInfo{min-width:0;flex:1}
+.availInfo>strong{display:block;margin:6px 0 2px;font-size:17px}
+.availMeta{display:block;color:#667085;font-size:13px}
+.availReason{margin:8px 0 0;color:#3d175f}
+.availReasonField{margin-top:10px}
+.availActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.availActions button{min-height:44px}
+.managePanel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.managePanel h2{margin:0 0 6px}
+.manageFilters,.manageForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.manageFilters label,.pinReset .field span{display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:13px}
+.manageForm .actions,.importBox .actions,.pinReveal .actions,.manageCard .actions{grid-column:1/-1}
+.manageCount{font-weight:800}
+.manageList{display:grid;gap:10px}
+.manageCard{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.manageHead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.manageHead strong,.manageHead span{display:block}
+.manageHead span{color:#667085;font-size:13px;margin-top:3px}
+.manageCard.isInactive{opacity:.72}
+.absenceList{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.absenceList li{display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:1px solid #eee}
+.absenceList em{font-style:normal;color:#3d175f}
+.outPill,.outCount{display:inline-block;background:#b42318;color:#fff;border-radius:999px;font-weight:800;line-height:1.2}
+.outPill{padding:6px 8px;font-size:12px;white-space:nowrap}
+.adminCalendar.calendar > .day .event span.outCount{margin-top:2px;padding:1px 4px;font-size:8px!important;font-weight:800;letter-spacing:0}
+.pinReveal{background:#fff7e8;border:1px solid #e6c98a;border-radius:12px;padding:12px;margin:12px 0}
+.pinReveal ul{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.pinReveal li{display:flex;justify-content:space-between;gap:12px;align-items:center;background:#fff;border-radius:8px;padding:8px 10px}
+.pinReveal b{font-size:20px;letter-spacing:.08em}
+.importBox{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;border:1px dashed #c6c6cc;border-radius:12px;padding:12px;margin:8px 0 16px}
+.importBox p{margin:4px 0 0}
+.fileButton{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border-radius:8px;background:#ededf0;color:#111;font-weight:700;cursor:pointer}
+.fileButton input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.manageNote{background:#eef8ef;color:#146c2e;padding:10px;border-radius:8px;margin:12px 0}
+@media(max-width:700px){
+  .playerLink{grid-column:1 / -1;text-align:center;min-height:44px}
+  .manageFilters,.manageForm{grid-template-columns:1fr}
+  .availCard{flex-direction:column;gap:6px}
+  .availWhen{width:auto;display:flex;justify-content:space-between;gap:8px}
+  .adminTabs button{flex:1 1 calc(50% - 8px)}
+  .pinReveal li{align-items:flex-start;flex-direction:column}
 }

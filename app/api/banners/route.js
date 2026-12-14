@@ -5,7 +5,7 @@ export const dynamic='force-dynamic';
 const reply=(data,status=200)=>NextResponse.json(data,{status});
 const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 async function mutate(req,method){
- if(!isAdmin())return reply({error:'Unauthorized'},401);
+ if(!(await isAdmin()))return reply({error:'Unauthorized'},401);
  try{
  const b=await req.json(),id=Number(b.id);
  if(method!=='POST'&&(!Number.isSafeInteger(id)||id<1))return reply({error:'Invalid ID'},400);

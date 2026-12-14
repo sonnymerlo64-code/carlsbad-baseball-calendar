@@ -3,7 +3,7 @@ import {ensureDb,sql} from '../../../../lib/db';
 import {isAdmin} from '../../../../lib/auth';
 const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(new Date(s+'T12:00:00Z').getTime())&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s;
 export async function POST(req){
- if(!isAdmin())return NextResponse.json({error:'Unauthorized'},{status:401});
+ if(!(await isAdmin()))return NextResponse.json({error:'Unauthorized'},{status:401});
  try{
   const b=await req.json();
   const dates=[...new Set(b.dates||[])].sort();
