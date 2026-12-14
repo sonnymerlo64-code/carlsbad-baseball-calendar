@@ -1,6 +1,7 @@
 import { loginWithPin } from '../../../../lib/accounts';
 import { applyCoachCookie, noStore } from '../../../../lib/auth';
-import { clientIp } from '../../../../lib/security';
+import { jvFroshCombined } from '../../../../lib/program';
+import { clientIp, levelsForCoach } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,8 @@ export async function POST(req) {
   try {
     const result = await loginWithPin('coach', body?.pin, clientIp(req));
     if (result.error) return noStore({ error: result.error }, result.status || 401);
-    const response = noStore({ ok: true, role: 'coach', name: result.account.name });
+    const combined = await jvFroshCombined();
+    const response = noStore({ ok: true, role: 'coach', name: result.account.name, team: result.account.team || '', combined, levels: levelsForCoach(result.account.team, combined) });
     applyCoachCookie(response, result.account.id);
     return response;
   } catch {

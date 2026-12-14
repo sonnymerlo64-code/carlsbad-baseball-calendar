@@ -1,17 +1,18 @@
 import { deletePlayer, updatePlayer } from '../../../../lib/accounts';
-import { isAdmin, noStore } from '../../../../lib/auth';
+import { getAdminSession, noStore } from '../../../../lib/auth';
 import { intId } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function PUT(req, { params }) {
-  if (!(await isAdmin())) return noStore({ error: 'Unauthorized' }, 401);
+  const session = await getAdminSession();
+  if (!session) return noStore({ error: 'Unauthorized' }, 401);
   const id = intId(params.id);
   if (!id) return noStore({ error: 'Player not found' }, 404);
   let body = {};
   try { body = await req.json(); } catch { return noStore({ error: 'Enter a player name and team.' }, 400); }
   try {
-    const result = await updatePlayer(id, body);
+    const result = await updatePlayer(id, body, session);
     if (result.error) return noStore({ error: result.error }, result.status || 400);
     return noStore({ player: result.player });
   } catch {
@@ -20,11 +21,12 @@ export async function PUT(req, { params }) {
 }
 
 export async function DELETE(req, { params }) {
-  if (!(await isAdmin())) return noStore({ error: 'Unauthorized' }, 401);
+  const session = await getAdminSession();
+  if (!session) return noStore({ error: 'Unauthorized' }, 401);
   const id = intId(params.id);
   if (!id) return noStore({ error: 'Player not found' }, 404);
   try {
-    const result = await deletePlayer(id);
+    const result = await deletePlayer(id, session);
     if (result.error) return noStore({ error: result.error }, result.status || 400);
     return noStore({ ok: true });
   } catch {

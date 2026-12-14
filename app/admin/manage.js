@@ -62,7 +62,7 @@ function PinReveal({ title, rows, onClose }) {
   </div>;
 }
 
-export function AbsencesPanel({ onUnauthorized }) {
+export function AbsencesPanel({ onUnauthorized, levels }) {
   const [team, setTeam] = useState('All');
   const [from, setFrom] = useState(() => localDate(0));
   const [to, setTo] = useState(() => localDate(45));
@@ -95,12 +95,14 @@ export function AbsencesPanel({ onUnauthorized }) {
     return () => { cancel = true; };
   }, [team, from, to]);
 
+  const filters = levels ? ['All', ...levels] : FILTERS;
   const total = events.reduce((sum, event) => sum + event.absences.length, 0);
   return <section className="managePanel">
     <h2>Who's out</h2>
     <p className="muted">Only coaches can see this. It is not on the public calendar or the public schedule feed.</p>
+    {levels ? <p className="muted">Showing {levels.join(', ')}.</p> : null}
     <div className="manageFilters">
-      <label>Team<select value={team} onChange={e => setTeam(e.target.value)}>{FILTERS.map(item => <option key={item}>{item}</option>)}</select></label>
+      <label>Team<select value={team} onChange={e => setTeam(e.target.value)}>{filters.map(item => <option key={item}>{item}</option>)}</select></label>
       <label>From<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>To<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
     </div>
@@ -128,7 +130,7 @@ export function AbsencesPanel({ onUnauthorized }) {
   </section>;
 }
 
-export function RosterPanel({ onUnauthorized, superAdmin }) {
+export function RosterPanel({ onUnauthorized, superAdmin, levels }) {
   const blank = { name: '', team: 'Varsity', jersey: '', pin: '' };
   const [players, setPlayers] = useState([]);
   const [form, setForm] = useState(blank);
@@ -141,6 +143,7 @@ export function RosterPanel({ onUnauthorized, superAdmin }) {
   const [pinValue, setPinValue] = useState('');
   const [teamCode, setTeamCode] = useState('');
   const [codeDraft, setCodeDraft] = useState('');
+  const teamChoices = levels ? TEAMS.filter(team => levels.includes(team)) : TEAMS;
 
   async function load() {
     const response = await fetch('/api/roster', { cache: 'no-store' });
@@ -160,7 +163,8 @@ export function RosterPanel({ onUnauthorized, superAdmin }) {
         setCodeDraft(body.teamCode || '');
       }
     }).catch(() => {});
-  }, []);
+    if (levels?.length) setForm(current => levels.includes(current.team) ? current : { ...current, team: levels[0] });
+  }, [levels]);
 
   async function saveTeamCode(event) {
     event.preventDefault();
@@ -304,6 +308,7 @@ export function RosterPanel({ onUnauthorized, superAdmin }) {
   return <section className="managePanel">
     <h2>Roster and player PINs</h2>
     <p className="muted">Players sign in at <a href="/availability">Can't Make It</a> with their own PIN. They never see this roster or anyone else's reports.</p>
+    {levels ? <p className="muted">You can manage {levels.join(', ')} players.</p> : null}
     <div className="importBox">
       <div>
         <strong>Team sign-up code</strong>
@@ -319,7 +324,7 @@ export function RosterPanel({ onUnauthorized, superAdmin }) {
     {reveal ? <PinReveal title={reveal.title} rows={reveal.rows} onClose={() => setReveal(null)} /> : null}
     <form className="manageForm" onSubmit={addPlayer}>
       <div className="field"><label>Name</label><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required maxLength={80} /></div>
-      <div className="field"><label>Team</label><select value={form.team} onChange={e => setForm({ ...form, team: e.target.value })}>{TEAMS.map(team => <option key={team}>{team}</option>)}</select></div>
+      <div className="field"><label>Team</label><select value={form.team} onChange={e => setForm({ ...form, team: e.target.value })}>{teamChoices.map(team => <option key={team}>{team}</option>)}</select></div>
       <div className="field"><label>Jersey (optional)</label><input value={form.jersey} onChange={e => setForm({ ...form, jersey: e.target.value })} maxLength={4} /></div>
       <div className="field"><label>PIN (blank generates one)</label><input inputMode="numeric" autoComplete="off" pattern="[0-9]*" maxLength={6} value={form.pin} onChange={e => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })} /></div>
       <div className="actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add player'}</button></div>
@@ -338,7 +343,7 @@ export function RosterPanel({ onUnauthorized, superAdmin }) {
       {players.map(player => <article className={`manageCard${player.active === false ? ' isInactive' : ''}`} key={player.id}>
         {editing === player.id ? <form className="manageForm" onSubmit={saveEdit}>
           <div className="field"><label>Name</label><input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} required maxLength={80} /></div>
-          <div className="field"><label>Team</label><select value={editForm.team} onChange={e => setEditForm({ ...editForm, team: e.target.value })}>{TEAMS.map(team => <option key={team}>{team}</option>)}</select></div>
+          <div className="field"><label>Team</label><select value={editForm.team} onChange={e => setEditForm({ ...editForm, team: e.target.value })}>{(levels ? TEAMS.filter(team => levels.includes(team) || team === editForm.team) : TEAMS).map(team => <option key={team}>{team}</option>)}</select></div>
           <div className="field"><label>Jersey</label><input value={editForm.jersey} onChange={e => setEditForm({ ...editForm, jersey: e.target.value })} maxLength={4} /></div>
           <div className="actions">
             <button type="submit" disabled={busy}>Save</button>
@@ -384,6 +389,8 @@ export function CoachesPanel({ onUnauthorized }) {
   const [level, setLevel] = useState('Varsity');
   const [coachCode, setCoachCode] = useState('');
   const [codeDraft, setCodeDraft] = useState('');
+  const [combined, setCombined] = useState(true);
+  const [editLevel, setEditLevel] = useState('Varsity');
 
   async function load() {
     const response = await fetch('/api/coaches', { cache: 'no-store' });
@@ -401,6 +408,7 @@ export function CoachesPanel({ onUnauthorized }) {
       if (response.ok) {
         setCoachCode(body.coachCode || '');
         setCodeDraft(body.coachCode || '');
+        setCombined(body.combined !== false);
       }
     }).catch(() => {});
   }, []);
@@ -421,6 +429,27 @@ export function CoachesPanel({ onUnauthorized }) {
       setCoachCode(body.coachCode || '');
       setCodeDraft(body.coachCode || '');
       setMessage(body.coachCode ? 'Coach sign-up code saved. Only you can see it.' : 'Coach sign-up is closed until you set a code.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCombined(on) {
+    setBusy(true);
+    setMessage('');
+    try {
+      const response = await fetch('/api/signup-codes', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ combined: on }),
+      });
+      const body = await readJson(response);
+      if (response.status === 401) { onUnauthorized?.(); return; }
+      if (!response.ok) throw new Error(body.error || 'Unable to save that setting');
+      setCombined(body.combined !== false);
+      setMessage(body.combined === false ? 'JV and Frosh are split.' : 'JV and Frosh are combined.');
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -477,7 +506,7 @@ export function CoachesPanel({ onUnauthorized }) {
       const response = await fetch(`/api/coaches/${editing}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: editName, active: coach ? coach.active !== false : true }),
+        body: JSON.stringify({ name: editName, level: editLevel, active: coach ? coach.active !== false : true }),
       });
       const body = await readJson(response);
       if (response.status === 401) { onUnauthorized?.(); return; }
@@ -547,6 +576,8 @@ export function CoachesPanel({ onUnauthorized }) {
         <button type="submit" disabled={busy}>Save code</button>
       </form>
     </div>
+    <label className="combineToggle"><input type="checkbox" checked={combined} disabled={busy} onChange={e => saveCombined(e.target.checked)} /> JV &amp; Frosh combined</label>
+    <p className="muted">On by default. JV and Frosh coaches both manage JV, Frosh, and shared JV/Frosh. Off: each manages their own level, and both can still edit shared JV/Frosh events and players. Only you can change this.</p>
     {message ? <div className={message.includes('saved') || message.includes('closed') ? 'manageNote' : 'error'} role="status">{message}</div> : null}
     {reveal ? <PinReveal title={reveal.title} rows={reveal.rows} onClose={() => setReveal(null)} /> : null}
     <form className="manageForm" onSubmit={addCoach}>
@@ -559,6 +590,7 @@ export function CoachesPanel({ onUnauthorized }) {
       {coaches.map(coach => <article className={`manageCard${coach.active === false ? ' isInactive' : ''}`} key={coach.id}>
         {editing === coach.id ? <form className="manageForm" onSubmit={saveEdit}>
           <div className="field"><label>Name</label><input value={editName} onChange={e => setEditName(e.target.value)} required maxLength={80} /></div>
+          <div className="field"><label>Level</label><select value={editLevel} onChange={e => setEditLevel(e.target.value)}>{TEAMS.map(team => <option key={team}>{team}</option>)}</select></div>
           <div className="actions">
             <button type="submit" disabled={busy}>Save</button>
             <button type="button" className="secondary" onClick={() => setEditing(null)}>Cancel</button>
@@ -567,7 +599,7 @@ export function CoachesPanel({ onUnauthorized }) {
           <div className="manageHead">
             <div>
               <strong>{coach.name}</strong>
-              <span>{coach.team ? `${coach.team} · ` : ''}{coach.status === 'pending' ? 'Waiting for approval' : coach.active === false ? 'Inactive' : 'Active assistant coach'}</span>
+              <span>{coach.status === 'pending' ? `Signed up for ${coach.team || 'no level'} · Waiting for approval` : `${coach.team ? coach.team + ' · ' : ''}${coach.active === false ? 'Inactive' : 'Active assistant coach'}`}</span>
             </div>
           </div>
           {pinFor === coach.id ? <div className="pinReset">
@@ -580,7 +612,7 @@ export function CoachesPanel({ onUnauthorized }) {
             <button type="button" disabled={busy} onClick={() => approve(coach)}>Approve</button>
             <button type="button" className="danger" onClick={() => remove(coach)}>Remove</button>
           </div> : <div className="actions">
-            <button type="button" className="secondary" onClick={() => { setEditing(coach.id); setEditName(coach.name); }}>Edit</button>
+            <button type="button" className="secondary" onClick={() => { setEditing(coach.id); setEditName(coach.name); setEditLevel(coach.team || 'Varsity'); }}>Edit</button>
             <button type="button" className="secondary" onClick={() => { setPinFor(coach.id); setPinValue(''); }}>Reset PIN</button>
             <button type="button" className="secondary" onClick={() => toggleActive(coach)}>{coach.active === false ? 'Activate' : 'Deactivate'}</button>
             <button type="button" className="danger" onClick={() => remove(coach)}>Remove</button>

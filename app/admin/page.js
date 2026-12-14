@@ -28,6 +28,9 @@ export default function AdminPage(){
   const [coachPin,setCoachPin]=useState('');
   const [role,setRole]=useState('');
   const [who,setWho]=useState('');
+  const [levels,setLevels]=useState(null);
+  const [coachTeam,setCoachTeam]=useState('');
+  const [lockedEvent,setLockedEvent]=useState(false);
   const [view,setView]=useState('calendar');
   const [absenceCounts,setAbsenceCounts]=useState({});
   const [authReady,setAuthReady]=useState(false);
@@ -221,7 +224,7 @@ export default function AdminPage(){
         const r=await fetch('/api/session',{cache:'no-store'});
         if(r.ok){
           const x=await r.json();
-          if(!cancel){setLoggedIn(true);setRole(x.role||'');setWho(x.name||'');}
+          if(!cancel){setLoggedIn(true);setRole(x.role||'');setWho(x.name||'');setCoachTeam(x.team||'');setLevels(x.role==='coach'?x.levels||[]:null);}
         }
       }catch(e){}
       finally{if(!cancel)setAuthReady(true)}
@@ -252,14 +255,15 @@ export default function AdminPage(){
       setBanners(Array.isArray(x.banners)?x.banners:[]);
     }catch(e){ setMessage(e.message || 'Unable to load schedule'); }
   }
-  function endSession(){setLoggedIn(false);setRole('');setWho('');setView('calendar');setAbsenceCounts({})}
+  function endSession(){setLoggedIn(false);setRole('');setWho('');setCoachTeam('');setLevels(null);setView('calendar');setAbsenceCounts({})}
+  function canEditLevel(team){return !levels||levels.includes(team);}
   async function login(e){
     e.preventDefault(); setMessage('');
     try{
       const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
       const x=await r.json().catch(()=>({}));
       if(!r.ok){setMessage(x.error||'Incorrect admin password');return;}
-      setLoggedIn(true); setPassword(''); setRole(x.role||'super'); setWho(x.name||'Head coach'); setView('calendar');
+      setLoggedIn(true); setPassword(''); setRole(x.role||'super'); setWho(x.name||'Head coach'); setCoachTeam(''); setLevels(null); setView('calendar');
     }catch(e){setMessage('Unable to log in');}
   }
   async function loginPin(e){
@@ -268,7 +272,7 @@ export default function AdminPage(){
       const r=await fetch('/api/coach/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:coachPin})});
       const x=await r.json().catch(()=>({}));
       if(!r.ok){setMessage(x.error||'Incorrect PIN');return;}
-      setLoggedIn(true); setCoachPin(''); setRole(x.role||'coach'); setWho(x.name||'Coach'); setView('calendar');
+      setLoggedIn(true); setCoachPin(''); setRole(x.role||'coach'); setWho(x.name||'Coach'); setCoachTeam(x.team||''); setLevels(x.levels||[]); setView('calendar');
     }catch(e){setMessage('Unable to log in');}
   }
   async function logout(){
@@ -276,9 +280,11 @@ export default function AdminPage(){
     endSession();
   }
   function add(date){
-    setEditId(null); setForm({...EMPTY,date:date||''}); setOpen(true);
+    const team=(levels||['Varsity']).find(level=>level!=='All')||'Varsity';
+    setLockedEvent(false); setEditId(null); setForm({...EMPTY,team,date:date||''}); setOpen(true);
   }
   function edit(ev){
+    setLockedEvent(!canEditLevel(ev.team));
     setEditId(ev.id);
     setForm({...EMPTY,...ev,date:d(ev.date),time:timeInput(ev.time),arrival_time:timeInput(ev.arrival_time),notes:String(ev.notes||'').replace(/V5_SOURCE_SEED/g,'').replace(' • ','').trim()});
     setOpen(true);
@@ -286,15 +292,17 @@ export default function AdminPage(){
   async function save(e){
     e.preventDefault(); setMessage('');
     const r=await fetch(editId?`/api/events/${editId}`:'/api/events',{method:editId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});
+    const saved=await r.json().catch(()=>({}));
     if(r.status===401){endSession();setOpen(false);setMessage('Please log in again');return;}
-    if(!r.ok){setMessage('Unable to save event');return;}
+    if(!r.ok){setMessage(saved.error||'Unable to save event');return;}
     await load(); setOpen(false); setEditId(null); setForm(EMPTY);
   }
   async function remove(){
     if(!editId || !window.confirm('Delete this event?')) return;
     const r=await fetch(`/api/events/${editId}`,{method:'DELETE'});
+    const removed=await r.json().catch(()=>({}));
     if(r.status===401){endSession();setOpen(false);setMessage('Please log in again');return;}
-    if(!r.ok){setMessage('Unable to delete event');return;}
+    if(!r.ok){setMessage(removed.error||'Unable to delete event');return;}
     await load(); setOpen(false); setEditId(null); setForm(EMPTY);
   }
 
@@ -333,9 +341,9 @@ export default function AdminPage(){
       {role==='super'?<button type="button" className={view==='coaches'?'':'secondary'} onClick={()=>setView('coaches')}>Coach PINs</button>:null}
       <button type="button" className="secondary" onClick={logout}>Log Out</button>
     </div>
-    {who?<p className="adminWho">Signed in as <strong>{who}</strong>{role==='coach'?' · assistant coach':''}</p>:null}
-    {view==='absences'?<AbsencesPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
-    {view==='roster'?<RosterPanel superAdmin={role==='super'} onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
+    {who?<p className="adminWho">Signed in as <strong>{who}</strong>{role==='coach'?` · ${coachTeam||'unassigned'} coach`:''}</p>:null}
+    {view==='absences'?<AbsencesPanel levels={levels} onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
+    {view==='roster'?<RosterPanel superAdmin={role==='super'} levels={levels} onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
     {view==='coaches'&&role==='super'?<CoachesPanel onUnauthorized={()=>{endSession();setMessage('Please log in again')}}/>:null}
     {view==='calendar'?<>
     <div className="toolbar adminToolbar">
@@ -408,7 +416,7 @@ export default function AdminPage(){
     {practiceOpen?<div className="modal" onClick={()=>setPracticeOpen(false)}><div className="modalbox adminModal" onClick={e=>e.stopPropagation()}>
       <div className="modalhead"><div><div className="eyebrow dark">COACH ADMIN</div><h2>Flexible Practice Scheduler</h2></div><button type="button" className="closebtn" onClick={()=>setPracticeOpen(false)}>×</button></div>
       <p className="muted">Select any combination of dates. There is no required weekly pattern. You can also add dates from a weekly template or copy a week, then adjust individual dates.</p>
-      <div className="field full"><label>Teams</label><div className="practiceTeamOptions">{LEVELS.filter(t=>t!=='All').map(team=><label key={team}><input type="checkbox" checked={practiceTeams.includes(team)} onChange={e=>setPracticeTeams(a=>e.target.checked?[...a,team]:a.filter(x=>x!==team))}/>{team}</label>)}</div></div>
+      <div className="field full"><label>Teams</label><div className="practiceTeamOptions">{LEVELS.filter(t=>t!=='All'&&canEditLevel(t)).map(team=><label key={team}><input type="checkbox" checked={practiceTeams.includes(team)} onChange={e=>setPracticeTeams(a=>e.target.checked?[...a,team]:a.filter(x=>x!==team))}/>{team}</label>)}</div></div>
       <div className="practiceCalendarHeader"><button type="button" className="secondary" onClick={()=>setPracticeMonth(m=>new Date(m.getFullYear(),m.getMonth()-1,1))}>‹</button><strong>{practiceMonth.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</strong><button type="button" className="secondary" onClick={()=>setPracticeMonth(m=>new Date(m.getFullYear(),m.getMonth()+1,1))}>›</button></div>
       <div className="practiceDateGrid">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((w,i)=><div key={i} className="practiceDow">{w}</div>)}{Array.from({length:new Date(practiceMonth.getFullYear(),practiceMonth.getMonth(),1).getDay()},(_,i)=><div key={'empty'+i}/>)}
       {Array.from({length:new Date(practiceMonth.getFullYear(),practiceMonth.getMonth()+1,0).getDate()},(_,i)=>{const date=localDateKey(new Date(practiceMonth.getFullYear(),practiceMonth.getMonth(),i+1));return <button type="button" key={date} className={'practiceDate '+(practiceDates.includes(date)?'chosen':'')} onClick={()=>togglePracticeDate(date)}>{i+1}</button>})}</div>
@@ -434,12 +442,13 @@ export default function AdminPage(){
         {form.event_type==='Game'?<div className="field full"><label>Saved Opponent</label><select value={teams.some(t=>t.name===form.opponent)?form.opponent:''} onChange={e=>selectOpponent(e.target.value)}><option value="">Choose school (or type below)</option>{teams.map(t=><option key={t.id} value={t.name}>{t.name}</option>)}</select><button type="button" className="secondary" onClick={()=>{loadTeams();setLibraryOpen(true)}}>Search / Add School</button></div>:null}
         <div className="field full"><label>Choose Saved Game Venue (optional override)</label><select value="" onChange={e=>selectVenue(e.target.value)}><option value="">Select a saved park, school or field</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name} — {v.address}</option>)}</select><button type="button" className="secondary" onClick={()=>{loadVenues();setVenueOpen(true)}}>Search / Add Venue</button></div>
         {[['date','Date','date'],['time','Start / Game Time','time'],['arrival_time','Arrival Time','time'],['opponent','Opponent','text'],['event_name','Event Name','text'],['location','Location / Field','text'],['address','Address','text'],['bus_departure','Bus / Departure','text'],['uniform','Uniform','text']].map(a=><div className="field" key={a[0]}><label>{a[1]}</label><input type={a[2]} value={form[a[0]]||''} onChange={e=>setForm({...form,[a[0]]:e.target.value})} required={a[0]==='date'}/></div>)}
-        <div className="field"><label>Level</label><select value={form.team} onChange={e=>setForm(f=>{const hv=homeVenue(e.target.value);return {...f,team:e.target.value,...(f.home_away==='Home'?{location:hv?.name||'Carlsbad High School',address:hv?.address||'3557 Lancer Way, Carlsbad, CA 92008'}:{})}})}>{LEVELS.map(x=><option key={x}>{x}</option>)}</select></div>
+        <div className="field"><label>Level</label><select disabled={lockedEvent} value={form.team} onChange={e=>setForm(f=>{const hv=homeVenue(e.target.value);return {...f,team:e.target.value,...(f.home_away==='Home'?{location:hv?.name||'Carlsbad High School',address:hv?.address||'3557 Lancer Way, Carlsbad, CA 92008'}:{})}})}>{LEVELS.filter(x=>canEditLevel(x)||x===form.team).map(x=><option key={x}>{x}</option>)}</select></div>
         <div className="field"><label>Event Type</label><select value={form.event_type} onChange={e=>setForm({...form,event_type:e.target.value})}>{TYPES.map(x=><option key={x}>{x}</option>)}</select></div>
         <div className="field"><label>Home / Away</label><select value={form.home_away} onChange={e=>selectHomeAway(e.target.value)}>{['Home','Away','TBD'].map(x=><option key={x}>{x}</option>)}</select></div>
         <div className="field"><label>Status</label><select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{['Scheduled','TBD','Changed','Canceled','Final'].map(x=><option key={x}>{x}</option>)}</select></div>
         <div className="field full"><label>Notes</label><textarea rows="3" value={form.notes||''} onChange={e=>setForm({...form,notes:e.target.value})}/></div>
-        <div className="actions full"><button type="submit">{editId?'Save Changes':'Add Event'}</button>{editId?<button type="button" className="danger" onClick={remove}>Delete Event</button>:null}<button type="button" className="secondary" onClick={()=>setOpen(false)}>Cancel</button></div>
+        {lockedEvent?<p className="muted">You can view this event. Only the head coach can change All Levels events and events outside your level.</p>:null}
+        <div className="actions full">{lockedEvent?null:<button type="submit">{editId?'Save Changes':'Add Event'}</button>}{editId&&!lockedEvent?<button type="button" className="danger" onClick={remove}>Delete Event</button>:null}<button type="button" className="secondary" onClick={()=>setOpen(false)}>Cancel</button></div>
       </form>
     </div></div>:null}
     </>:null}

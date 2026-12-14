@@ -9,7 +9,7 @@ export async function GET() {
     clearAdminCookie(response);
     return response;
   }
-  const response = noStore({ ok: true, role: session.role, name: session.name });
+  const response = noStore({ ok: true, role: session.role, name: session.name, team: session.team || '', levels: session.levels || null, combined: session.combined !== false });
   if (session.role === 'coach') applyCoachCookie(response, session.id);
   else applyAdminCookie(response);
   return response;
