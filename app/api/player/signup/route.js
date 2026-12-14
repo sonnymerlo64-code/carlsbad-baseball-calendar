@@ -17,8 +17,6 @@ export async function POST(req) {
   } catch (error) {
     console.error('player signup failed', error?.code || '', error?.constraint || '', error?.message || error);
     if (isPinConflict(error)) return noStore({ error: 'That PIN is already used. Choose a different PIN.' }, 409);
-    const code = /^[0-9A-Z]{5}$/.test(String(error?.code || '')) ? String(error.code) : '';
-    const column = (String(error?.message || '').match(/column "([A-Za-z0-9_]+)"/) || [])[1] || '';
-    return noStore({ error: 'Unable to create that PIN', ...(code ? { code } : {}), ...(column ? { column } : {}) }, 500);
+    return noStore({ error: 'Unable to create that PIN' }, 500);
   }
 }
