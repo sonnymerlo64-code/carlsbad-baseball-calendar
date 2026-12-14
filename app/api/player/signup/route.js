@@ -1,6 +1,6 @@
 import { signupPlayer } from '../../../../lib/accounts';
 import { applyPlayerCookie, noStore } from '../../../../lib/auth';
-import { clientIp } from '../../../../lib/security';
+import { clientIp, isPinConflict } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,9 +11,12 @@ export async function POST(req) {
     const result = await signupPlayer(body, clientIp(req));
     if (result.error) return noStore({ error: result.error }, result.status || 400);
     const response = noStore({ ok: true, name: result.player.name, team: result.player.team });
+    if (!result?.player?.id) throw new Error('Sign-up did not return a player');
     applyPlayerCookie(response, result.player.id);
     return response;
-  } catch {
+  } catch (error) {
+    console.error('player signup failed', error?.code || '', error?.constraint || '', error?.message || error);
+    if (isPinConflict(error)) return noStore({ error: 'That PIN is already used. Choose a different PIN.' }, 409);
     return noStore({ error: 'Unable to create that PIN' }, 500);
   }
 }
