@@ -197,14 +197,14 @@ export default function AvailabilityPage() {
   }
 
   if (!ready) {
-    return <main className="wrap avail"><div className="card availLogin"><h2>Can't Make It</h2><p className="muted">Checking your PIN session…</p></div></main>;
+    return <main className="wrap avail"><div className="card availLogin"><h2>Player Portal</h2><p className="muted">Checking your PIN session…</p></div></main>;
   }
 
   if (!player) {
     return <main className="wrap avail">
       <div className="card availLogin">
         <img src="/carlsbad-logo.png" className="adminlogo" alt="Carlsbad Baseball" />
-        <h2>Can't Make It</h2>
+        <h2>Player Portal</h2>
         <p className="muted">Enter the PIN your coach gave you. You will only see your own schedule and your own reports.</p>
         {message ? <div className="error" role="alert">{message}</div> : null}
         <form onSubmit={login}>
@@ -231,12 +231,12 @@ export default function AvailabilityPage() {
       </div>
       <button type="button" className="secondary" onClick={logout}>Log out</button>
     </div>
-    <div className="actions"><a className="btn" href="/scouting">Scouting Reports</a></div>
+    <section className="card managePanel"><h2>Player Portal</h2><div className="actions"><a className="btn" href="/scouting">Scouting Reports</a><a className="btn secondary" href="#my-schedule">My Schedule / Can't Make It</a></div></section>
     <ChangePin />
-    <section className="scheduleHero availHero">
+    <section id="my-schedule" className="scheduleHero availHero">
       <div>
         <div className="eyebrow">YOUR SCHEDULE</div>
-        <h2>Can't Make It</h2>
+        <h2>My Schedule / Can't Make It</h2>
         <p>Mark upcoming practices and games you cannot attend. Coaches are the only people who can see this.</p>
       </div>
     </section>
