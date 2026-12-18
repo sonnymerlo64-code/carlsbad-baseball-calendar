@@ -231,6 +231,7 @@ export default function AvailabilityPage() {
       </div>
       <button type="button" className="secondary" onClick={logout}>Log out</button>
     </div>
+    <div className="actions"><a className="btn" href="/scouting">Scouting Reports</a></div>
     <ChangePin />
     <section className="scheduleHero availHero">
       <div>
