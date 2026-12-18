@@ -335,6 +335,7 @@ export default function AdminPage(){
     {message?<div className="error">{message}</div>:null}
     <section className="scheduleHero"><div><div className="eyebrow">COACH ADMIN</div><h2>Carlsbad Baseball Schedule</h2><p>Click an event to edit it. Use + to add an event.</p></div></section>
     <div className="adminTabs">
+      <a className="btn secondary" href="/scouting">Scouting Reports</a>
       <button type="button" className={view==='calendar'?'':'secondary'} onClick={()=>setView('calendar')}>Calendar</button>
       <button type="button" className={view==='absences'?'':'secondary'} onClick={()=>setView('absences')}>Absences</button>
       <button type="button" className={view==='roster'?'':'secondary'} onClick={()=>setView('roster')}>Roster</button>
