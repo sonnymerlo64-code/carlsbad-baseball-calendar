@@ -2,7 +2,7 @@ import { getAdminSession } from '../../../lib/auth';
 import { sql } from '../../../lib/db';
 import { jvFroshCombined } from '../../../lib/program';
 import { levelsForCoach, coversLevel } from '../../../lib/security';
-import { PLANNER, CALENDAR, GRANT_SECONDS, randomKey, validKey, digest, plannerLevel, validPracticeDate, tokenFrom, APPROVAL_COOKIE, approvalProof, authorizeForm } from '../../../lib/plannerSync.mjs';
+import { PLANNER, CALENDAR, GRANT_SECONDS, randomKey, validKey, digest, plannerLevel, validPracticeDate, tokenFrom, APPROVAL_COOKIE, approvalProof, authorizeForm, pairChallenge } from '../../../lib/plannerSync.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -56,12 +56,12 @@ export async function GET(req) {
   try {
     const u=new URL(req.url);
     if (u.searchParams.get('action')!=='authorize') return await attendance(req,u);
-    const challenge=u.searchParams.get('challenge'),state=u.searchParams.get('state');
+    const challenge=u.searchParams.get('challenge'),state=u.searchParams.get('state'),mode=u.searchParams.get('mode')==='pair'?'pair':'redirect';
     if (!validKey(challenge)||!validKey(state)) return html('<p>Connection request expired. Please return to the Practice Planner and reconnect.</p><a href="'+PLANNER+'">Practice Planner</a>',400);
     const session=await getAdminSession();
-    if (!session) return html('<p>Sign into the Calendar with your head coach password or coach PIN, then return here and retry. No player login can authorize this connection.</p><p><a class="button" href="'+CALENDAR+'/admin" target="_blank" rel="noopener noreferrer">Sign in to Calendar</a></p><p><a href="'+CALENDAR+'/api/planner-sync?action=authorize&amp;challenge='+challenge+'&amp;state='+state+'">I signed in — retry</a></p><p><a href="'+PLANNER+'">Back to Practice Planner</a></p>');
-    const nonce=randomKey(),proof=approvalProof(nonce,challenge,state);
-    const response=html('<p>Allow Practice Planner to automatically read reported practice absences for the teams your coach account can access. The connection expires after seven days and can be disconnected at any time.</p><form method="post" action="/api/planner-sync"><input type="hidden" name="action" value="authorize"><input type="hidden" name="challenge" value="'+challenge+'"><input type="hidden" name="state" value="'+state+'"><input type="hidden" name="approval" value="'+proof+'"><button type="submit">Connect Practice Planner</button></form><p><a href="'+PLANNER+'">Cancel</a></p>');
+    if (!session) return html('<p>Sign into the Calendar with your head coach password or coach PIN, then return here and retry. No player login can authorize this connection.</p><p><a class="button" href="'+CALENDAR+'/admin" target="_blank" rel="noopener noreferrer">Sign in to Calendar</a></p><p><a href="'+CALENDAR+'/api/planner-sync?action=authorize&amp;challenge='+challenge+'&amp;state='+state+'&amp;mode='+mode+'">I signed in — retry</a></p><p><a href="'+PLANNER+'">Back to Practice Planner</a></p>');
+    const nonce=randomKey(),proof=approvalProof(nonce,challenge,state,mode);
+    const response=html('<p>Allow Practice Planner to automatically read reported practice absences for the teams your coach account can access. The connection expires after seven days and can be disconnected at any time.</p>'+(mode==='pair'?'<p><strong>Connection code: '+challenge.slice(0,6).toUpperCase()+'</strong><br>Verify this matches the code in your original Practice Planner. Only approve a connection you started yourself.</p>':'')+'<form method="post" action="/api/planner-sync"><input type="hidden" name="action" value="authorize"><input type="hidden" name="challenge" value="'+challenge+'"><input type="hidden" name="state" value="'+state+'"><input type="hidden" name="mode" value="'+mode+'"><input type="hidden" name="approval" value="'+proof+'"><button type="submit">Connect Practice Planner</button></form><p><a href="'+PLANNER+'">Cancel</a></p>');
     response.headers.set('Set-Cookie',APPROVAL_COOKIE+'='+nonce+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=600');
     response.headers.set('Referrer-Policy','same-origin');
     return response;
@@ -71,7 +71,7 @@ export async function POST(req) {
   try {
     if ((req.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded')) {
       const form=await req.formData();
-      const challenge=form.get('challenge'),state=form.get('state');
+      const challenge=form.get('challenge'),state=form.get('state'),mode=form.get('mode')||'redirect';
       if (!authorizeForm(req,form)) return html('<p>For your security, this approval has expired or is invalid. Return to the Practice Planner and select Connect Calendar again.</p><a class="button" href="'+PLANNER+'">Back to Practice Planner</a>',403);
       if (form.get('action')!=='authorize'||!validKey(challenge)||!validKey(state)) return json({error:'Invalid connection request.'},400);
       const session=await getAdminSession();
@@ -79,17 +79,22 @@ export async function POST(req) {
       const q=await table(),code=randomKey();
       await q`DELETE FROM planner_sync_grants WHERE expires_at<=NOW()`;
       await q`INSERT INTO planner_sync_grants(key_hash,kind,challenge,role,coach_id,expires_at)
-        VALUES (${digest(code)},'code',${challenge},${session.role},${session.id??null},NOW()+INTERVAL '5 minutes')`;
-      const response=redirect(PLANNER+'/api/attendance/callback?'+new URLSearchParams({code,state}));
+        VALUES (${digest(code)},'code',${mode==='pair'?pairChallenge(challenge,state):challenge},${session.role},${session.id??null},NOW()+INTERVAL '5 minutes')`;
+      const response=mode==='pair'?html('<p>Calendar access approved. Return to your original Practice Planner window. The connection will finish automatically, even if the Planner is installed as a separate Mac app.</p><p>You can close this Calendar tab.</p>'):redirect(PLANNER+'/api/attendance/callback?'+new URLSearchParams({code,state}));
       response.headers.set('Set-Cookie',APPROVAL_COOKIE+'=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
       return response;
     }
     const body=await req.json();
-    if (body.action==='exchange') {
-      if (!validKey(body.code)||!validKey(body.verifier)) return json({error:'Invalid authorization request.'},400);
+    if (body.action==='exchange'||body.action==='pair') {
+      const pairing=body.action==='pair';
+      if (!validKey(body.verifier)||(pairing?!validKey(body.state):!validKey(body.code))) return json({error:'Invalid authorization request.'},400);
       const q=await table();
-      // A code can be redeemed once, only by the browser that initiated the connection.
-      const rows=await q`DELETE FROM planner_sync_grants WHERE key_hash=${digest(body.code)} AND kind='code' AND challenge=${digest(body.verifier)} AND expires_at>NOW() RETURNING role,coach_id`;
+      const expected=digest(body.verifier);
+      // The grant is redeemed only by the original Planner browser, even when Calendar runs in another browser.
+      const rows=pairing
+        ?await q`DELETE FROM planner_sync_grants WHERE kind='code' AND challenge=${pairChallenge(expected,body.state)} AND expires_at>NOW() RETURNING role,coach_id`
+        :await q`DELETE FROM planner_sync_grants WHERE key_hash=${digest(body.code)} AND kind='code' AND challenge=${expected} AND expires_at>NOW() RETURNING role,coach_id`;
+      if (pairing&&!rows.length) return json({pending:true},202);
       if (!await currentSession(rows[0])) return json({error:'Authorization expired or no longer valid.'},401);
       const token=randomKey();
       await q`INSERT INTO planner_sync_grants(key_hash,kind,role,coach_id,expires_at) VALUES (${digest(token)},'access',${rows[0].role},${rows[0].coach_id??null},NOW()+INTERVAL '7 days')`;
