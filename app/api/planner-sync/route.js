@@ -2,7 +2,7 @@ import { getAdminSession } from '../../../lib/auth';
 import { sql } from '../../../lib/db';
 import { jvFroshCombined } from '../../../lib/program';
 import { levelsForCoach, coversLevel } from '../../../lib/security';
-import { PLANNER, CALENDAR, GRANT_SECONDS, randomKey, validKey, digest, plannerLevel, validPracticeDate, tokenFrom } from '../../../lib/plannerSync.mjs';
+import { PLANNER, CALENDAR, GRANT_SECONDS, randomKey, validKey, digest, plannerLevel, validPracticeDate, tokenFrom, APPROVAL_COOKIE, approvalProof, authorizeForm } from '../../../lib/plannerSync.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -60,15 +60,19 @@ export async function GET(req) {
     if (!validKey(challenge)||!validKey(state)) return html('<p>Connection request expired. Please return to the Practice Planner and reconnect.</p><a href="'+PLANNER+'">Practice Planner</a>',400);
     const session=await getAdminSession();
     if (!session) return html('<p>Sign into the Calendar with your head coach password or coach PIN, then return here and retry. No player login can authorize this connection.</p><p><a class="button" href="'+CALENDAR+'/admin" target="_blank" rel="noopener noreferrer">Sign in to Calendar</a></p><p><a href="'+CALENDAR+'/api/planner-sync?action=authorize&amp;challenge='+challenge+'&amp;state='+state+'">I signed in — retry</a></p><p><a href="'+PLANNER+'">Back to Practice Planner</a></p>');
-    return html('<p>Allow Practice Planner to automatically read reported practice absences for the teams your coach account can access. The connection expires after seven days and can be disconnected at any time.</p><form method="post" action="/api/planner-sync"><input type="hidden" name="action" value="authorize"><input type="hidden" name="challenge" value="'+challenge+'"><input type="hidden" name="state" value="'+state+'"><button type="submit">Connect Practice Planner</button></form><p><a href="'+PLANNER+'">Cancel</a></p>');
+    const nonce=randomKey(),proof=approvalProof(nonce,challenge,state);
+    const response=html('<p>Allow Practice Planner to automatically read reported practice absences for the teams your coach account can access. The connection expires after seven days and can be disconnected at any time.</p><form method="post" action="/api/planner-sync"><input type="hidden" name="action" value="authorize"><input type="hidden" name="challenge" value="'+challenge+'"><input type="hidden" name="state" value="'+state+'"><input type="hidden" name="approval" value="'+proof+'"><button type="submit">Connect Practice Planner</button></form><p><a href="'+PLANNER+'">Cancel</a></p>');
+    response.headers.set('Set-Cookie',APPROVAL_COOKIE+'='+nonce+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=600');
+    response.headers.set('Referrer-Policy','same-origin');
+    return response;
   } catch { return json({error:'Calendar attendance is temporarily unavailable.'},503); }
 }
 export async function POST(req) {
   try {
     if ((req.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded')) {
-      if (req.headers.get('origin')!==CALENDAR) return json({error:'Invalid connection origin.'},403);
       const form=await req.formData();
       const challenge=form.get('challenge'),state=form.get('state');
+      if (!authorizeForm(req,form)) return html('<p>For your security, this approval has expired or is invalid. Return to the Practice Planner and select Connect Calendar again.</p><a class="button" href="'+PLANNER+'">Back to Practice Planner</a>',403);
       if (form.get('action')!=='authorize'||!validKey(challenge)||!validKey(state)) return json({error:'Invalid connection request.'},400);
       const session=await getAdminSession();
       if (!session) return html('<p>Sign into the Calendar as a coach, then reconnect from the Practice Planner.</p><a href="'+PLANNER+'">Practice Planner</a>',401);
@@ -76,7 +80,9 @@ export async function POST(req) {
       await q`DELETE FROM planner_sync_grants WHERE expires_at<=NOW()`;
       await q`INSERT INTO planner_sync_grants(key_hash,kind,challenge,role,coach_id,expires_at)
         VALUES (${digest(code)},'code',${challenge},${session.role},${session.id??null},NOW()+INTERVAL '5 minutes')`;
-      return redirect(PLANNER+'/api/attendance/callback?'+new URLSearchParams({code,state}));
+      const response=redirect(PLANNER+'/api/attendance/callback?'+new URLSearchParams({code,state}));
+      response.headers.set('Set-Cookie',APPROVAL_COOKIE+'=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+      return response;
     }
     const body=await req.json();
     if (body.action==='exchange') {
